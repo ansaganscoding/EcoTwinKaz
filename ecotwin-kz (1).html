@@ -1,0 +1,1563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EcoTwin KZ — Digital Twin Platform</title>
+
+<!-- CDN Dependencies -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;900&family=Share+Tech+Mono&family=Rajdhani:wght@300;400;500;600&display=swap" rel="stylesheet">
+
+<style>
+/* ═══════════════════════════════════════════════
+   CSS VARIABLES & RESET
+═══════════════════════════════════════════════ */
+:root {
+  --neon-green: #00ff88;
+  --neon-cyan: #00e5ff;
+  --neon-blue: #0066ff;
+  --neon-purple: #bf00ff;
+  --neon-orange: #ff6600;
+  --dark-navy: #020d1a;
+  --dark-panel: #040f1e;
+  --dark-card: #061525;
+  --dark-border: #0a2540;
+  --glass-bg: rgba(4, 15, 30, 0.85);
+  --glass-border: rgba(0, 229, 255, 0.15);
+  --text-primary: #e0f4ff;
+  --text-secondary: #7eb8d4;
+  --text-muted: #3a6480;
+  --glow-green: 0 0 20px rgba(0,255,136,0.5), 0 0 40px rgba(0,255,136,0.2);
+  --glow-cyan: 0 0 20px rgba(0,229,255,0.5), 0 0 40px rgba(0,229,255,0.2);
+  --font-display: 'Orbitron', monospace;
+  --font-mono: 'Share Tech Mono', monospace;
+  --font-body: 'Rajdhani', sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  width: 100%; height: 100%;
+  background: var(--dark-navy);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  overflow: hidden;
+}
+
+/* ═══════════════════════════════════════════════
+   SCANLINE OVERLAY
+═══════════════════════════════════════════════ */
+body::before {
+  content: '';
+  position: fixed; inset: 0; z-index: 9999;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0, 0, 0, 0.03) 2px,
+    rgba(0, 0, 0, 0.03) 4px
+  );
+  pointer-events: none;
+}
+
+/* ═══════════════════════════════════════════════
+   LAYOUT GRID
+═══════════════════════════════════════════════ */
+#app {
+  display: grid;
+  grid-template-rows: 56px 1fr 36px;
+  grid-template-columns: 320px 1fr;
+  grid-template-areas:
+    "header header"
+    "sidebar map"
+    "ticker ticker";
+  width: 100vw; height: 100vh;
+}
+
+/* ═══════════════════════════════════════════════
+   HEADER
+═══════════════════════════════════════════════ */
+#header {
+  grid-area: header;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 20px;
+  background: var(--dark-panel);
+  border-bottom: 1px solid var(--glass-border);
+  position: relative;
+  z-index: 100;
+}
+
+#header::after {
+  content: '';
+  position: absolute; bottom: 0; left: 0; right: 0; height: 1px;
+  background: linear-gradient(90deg, transparent, var(--neon-cyan), var(--neon-green), transparent);
+}
+
+.header-left {
+  display: flex; align-items: center; gap: 12px;
+}
+
+.logo-icon {
+  width: 32px; height: 32px;
+  border: 2px solid var(--neon-green);
+  border-radius: 6px;
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-display);
+  font-size: 14px; font-weight: 900;
+  color: var(--neon-green);
+  box-shadow: var(--glow-green);
+  animation: logoPulse 3s ease-in-out infinite;
+}
+
+@keyframes logoPulse {
+  0%, 100% { box-shadow: var(--glow-green); }
+  50% { box-shadow: 0 0 30px rgba(0,255,136,0.8), 0 0 60px rgba(0,255,136,0.4); }
+}
+
+.logo-text {
+  font-family: var(--font-display);
+  font-size: 16px; font-weight: 700;
+  letter-spacing: 3px;
+  color: var(--neon-cyan);
+  text-shadow: var(--glow-cyan);
+}
+
+.logo-sub {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--text-muted);
+  letter-spacing: 2px;
+  display: block;
+  margin-top: -4px;
+}
+
+.header-center {
+  display: flex; gap: 24px;
+}
+
+.header-stat {
+  display: flex; flex-direction: column; align-items: center;
+}
+
+.header-stat .val {
+  font-family: var(--font-display);
+  font-size: 14px; font-weight: 600;
+  color: var(--neon-green);
+}
+
+.header-stat .lbl {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  color: var(--text-muted);
+  letter-spacing: 1px;
+}
+
+.header-right {
+  display: flex; align-items: center; gap: 12px;
+}
+
+.status-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--neon-green);
+  box-shadow: var(--glow-green);
+  animation: blink 2s ease-in-out infinite;
+}
+
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+.status-text {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--neon-green);
+  letter-spacing: 1px;
+}
+
+.time-display {
+  font-family: var(--font-display);
+  font-size: 13px;
+  color: var(--neon-cyan);
+  letter-spacing: 2px;
+}
+
+/* ═══════════════════════════════════════════════
+   SIDEBAR
+═══════════════════════════════════════════════ */
+#sidebar {
+  grid-area: sidebar;
+  background: var(--dark-panel);
+  border-right: 1px solid var(--glass-border);
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex; flex-direction: column;
+  gap: 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--neon-cyan) transparent;
+}
+
+#sidebar::-webkit-scrollbar { width: 4px; }
+#sidebar::-webkit-scrollbar-thumb { background: var(--neon-cyan); border-radius: 2px; }
+
+/* Search */
+.search-container {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--dark-border);
+  position: sticky; top: 0; z-index: 10;
+  background: var(--dark-panel);
+}
+
+.search-label {
+  font-family: var(--font-mono);
+  font-size: 9px; letter-spacing: 2px;
+  color: var(--text-muted);
+  margin-bottom: 6px; display: block;
+}
+
+.search-wrapper {
+  position: relative;
+}
+
+.search-wrapper::before {
+  content: '⌕';
+  position: absolute; left: 10px; top: 50%; transform: translateY(-50%);
+  color: var(--neon-cyan); font-size: 16px; pointer-events: none;
+}
+
+#searchInput {
+  width: 100%;
+  background: var(--dark-card);
+  border: 1px solid var(--dark-border);
+  border-radius: 6px;
+  padding: 8px 12px 8px 32px;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 12px; letter-spacing: 1px;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+#searchInput:focus {
+  border-color: var(--neon-cyan);
+  box-shadow: 0 0 12px rgba(0,229,255,0.2);
+}
+
+#searchResults {
+  margin-top: 6px;
+  display: flex; flex-direction: column; gap: 2px;
+}
+
+.search-result-item {
+  padding: 6px 10px;
+  background: var(--dark-card);
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 11px; color: var(--text-secondary);
+  transition: all 0.15s;
+}
+
+.search-result-item:hover {
+  border-color: var(--neon-cyan);
+  color: var(--neon-cyan);
+  background: rgba(0,229,255,0.05);
+}
+
+/* Species List */
+.species-list-header {
+  padding: 10px 16px 6px;
+  font-family: var(--font-mono);
+  font-size: 9px; letter-spacing: 2px;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--dark-border);
+}
+
+.species-item {
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid rgba(10,37,64,0.5);
+  cursor: pointer;
+  transition: all 0.15s;
+  position: relative;
+  overflow: hidden;
+}
+
+.species-item::before {
+  content: '';
+  position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+  background: transparent;
+  transition: background 0.15s;
+}
+
+.species-item:hover, .species-item.active {
+  background: rgba(0,229,255,0.04);
+}
+
+.species-item.active::before { background: var(--neon-cyan); }
+.species-item:hover::before { background: var(--neon-green); }
+
+.species-icon {
+  font-size: 22px; line-height: 1;
+  flex-shrink: 0;
+}
+
+.species-meta { flex: 1; min-width: 0; }
+
+.species-name {
+  font-family: var(--font-body);
+  font-size: 13px; font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+.species-sci {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.species-status {
+  font-family: var(--font-mono);
+  font-size: 8px; letter-spacing: 1px;
+  padding: 2px 6px; border-radius: 3px;
+  flex-shrink: 0;
+}
+
+.status-cr { background: rgba(255,0,0,0.15); color: #ff4444; border: 1px solid rgba(255,0,0,0.3); }
+.status-en { background: rgba(255,102,0,0.15); color: #ff8844; border: 1px solid rgba(255,102,0,0.3); }
+.status-vu { background: rgba(255,204,0,0.15); color: #ffcc00; border: 1px solid rgba(255,204,0,0.3); }
+.status-lc { background: rgba(0,255,136,0.15); color: var(--neon-green); border: 1px solid rgba(0,255,136,0.3); }
+
+/* ═══════════════════════════════════════════════
+   INFO PANEL (inside sidebar bottom)
+═══════════════════════════════════════════════ */
+#infoPanel {
+  background: var(--dark-card);
+  border-top: 1px solid var(--glass-border);
+  flex-shrink: 0;
+  display: none;
+  flex-direction: column;
+}
+
+#infoPanel.visible { display: flex; }
+
+.info-header {
+  padding: 12px 16px 10px;
+  border-bottom: 1px solid var(--dark-border);
+  display: flex; align-items: center; justify-content: space-between;
+}
+
+.info-animal-name {
+  font-family: var(--font-display);
+  font-size: 13px; font-weight: 700;
+  color: var(--neon-cyan);
+  letter-spacing: 1px;
+}
+
+.info-animal-sci {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.info-close {
+  background: none; border: 1px solid var(--dark-border);
+  color: var(--text-muted); cursor: pointer;
+  border-radius: 4px; width: 22px; height: 22px;
+  font-size: 12px; display: flex; align-items: center; justify-content: center;
+  transition: all 0.15s;
+}
+
+.info-close:hover { border-color: var(--neon-cyan); color: var(--neon-cyan); }
+
+.info-body {
+  padding: 12px 16px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+
+/* Stats grid */
+.stats-grid {
+  display: grid; grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.stat-box {
+  background: var(--dark-panel);
+  border: 1px solid var(--dark-border);
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+
+.stat-box .sval {
+  font-family: var(--font-display);
+  font-size: 14px; font-weight: 600;
+  color: var(--neon-green);
+}
+
+.stat-box .slbl {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  color: var(--text-muted);
+  letter-spacing: 1px;
+}
+
+/* Weather */
+.weather-section {
+  background: var(--dark-panel);
+  border: 1px solid var(--dark-border);
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+
+.section-label {
+  font-family: var(--font-mono);
+  font-size: 8px; letter-spacing: 2px;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+  display: flex; align-items: center; gap: 6px;
+}
+
+.section-label::after {
+  content: '';
+  flex: 1; height: 1px;
+  background: var(--dark-border);
+}
+
+.weather-grid {
+  display: grid; grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.weather-item {
+  display: flex; flex-direction: column; align-items: center;
+}
+
+.weather-item .wval {
+  font-family: var(--font-display);
+  font-size: 13px; font-weight: 600;
+  color: var(--neon-cyan);
+}
+
+.weather-item .wlbl {
+  font-family: var(--font-mono);
+  font-size: 7px;
+  color: var(--text-muted);
+}
+
+/* Chart */
+.chart-section {
+  background: var(--dark-panel);
+  border: 1px solid var(--dark-border);
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+
+.chart-wrapper {
+  height: 100px; position: relative;
+}
+
+/* VR Button */
+.vr-btn {
+  width: 100%;
+  background: linear-gradient(135deg, rgba(0,255,136,0.1), rgba(0,229,255,0.1));
+  border: 1px solid var(--neon-cyan);
+  border-radius: 6px;
+  color: var(--neon-cyan);
+  font-family: var(--font-display);
+  font-size: 11px; font-weight: 600;
+  letter-spacing: 2px;
+  padding: 10px;
+  cursor: pointer;
+  transition: all 0.2s;
+  text-transform: uppercase;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  box-shadow: 0 0 12px rgba(0,229,255,0.1);
+}
+
+.vr-btn:hover {
+  background: linear-gradient(135deg, rgba(0,255,136,0.2), rgba(0,229,255,0.2));
+  box-shadow: var(--glow-cyan);
+  transform: translateY(-1px);
+}
+
+/* ═══════════════════════════════════════════════
+   MAP
+═══════════════════════════════════════════════ */
+#mapContainer {
+  grid-area: map;
+  position: relative;
+  overflow: hidden;
+}
+
+#map {
+  width: 100%; height: 100%;
+  filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);
+}
+
+/* Map overlay grid lines */
+#mapContainer::before {
+  content: '';
+  position: absolute; inset: 0; z-index: 400;
+  background-image:
+    linear-gradient(rgba(0,229,255,0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,229,255,0.03) 1px, transparent 1px);
+  background-size: 60px 60px;
+  pointer-events: none;
+}
+
+/* Corner brackets on map */
+#mapContainer::after {
+  content: '';
+  position: absolute;
+  top: 12px; left: 12px; right: 12px; bottom: 12px;
+  border: 1px solid rgba(0,229,255,0.08);
+  border-radius: 4px;
+  z-index: 400; pointer-events: none;
+  box-shadow:
+    inset 0 0 40px rgba(0,0,0,0.3),
+    0 0 0 1px rgba(0,229,255,0.04);
+}
+
+.map-corner {
+  position: absolute; z-index: 401; pointer-events: none;
+  width: 20px; height: 20px;
+  border-color: var(--neon-cyan);
+  border-style: solid;
+  opacity: 0.6;
+}
+
+.map-corner.tl { top: 12px; left: 12px; border-width: 2px 0 0 2px; }
+.map-corner.tr { top: 12px; right: 12px; border-width: 2px 2px 0 0; }
+.map-corner.bl { bottom: 12px; left: 12px; border-width: 0 0 2px 2px; }
+.map-corner.br { bottom: 12px; right: 12px; border-width: 0 2px 2px 0; }
+
+/* Map HUD overlay */
+.map-hud {
+  position: absolute; top: 20px; right: 20px; z-index: 500;
+  display: flex; flex-direction: column; gap: 6px;
+}
+
+.hud-btn {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: 6px;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 10px; letter-spacing: 1px;
+  padding: 6px 12px;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  transition: all 0.15s;
+  display: flex; align-items: center; gap: 6px;
+}
+
+.hud-btn:hover {
+  border-color: var(--neon-cyan);
+  color: var(--neon-cyan);
+  box-shadow: 0 0 10px rgba(0,229,255,0.2);
+}
+
+.hud-btn .dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--neon-green);
+  animation: blink 2s infinite;
+}
+
+/* Coordinates HUD */
+.coords-hud {
+  position: absolute; bottom: 20px; right: 20px; z-index: 500;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: 6px; padding: 6px 12px;
+  backdrop-filter: blur(8px);
+  font-family: var(--font-mono);
+  font-size: 9px; color: var(--text-muted);
+  letter-spacing: 1px;
+}
+
+/* ═══════════════════════════════════════════════
+   NEON MARKER
+═══════════════════════════════════════════════ */
+.neon-marker {
+  width: 20px; height: 20px;
+  position: relative; cursor: pointer;
+}
+
+.neon-marker .core {
+  width: 12px; height: 12px;
+  border-radius: 50%;
+  position: absolute; top: 4px; left: 4px;
+  z-index: 2;
+}
+
+.neon-marker .pulse {
+  width: 20px; height: 20px;
+  border-radius: 50%;
+  position: absolute; top: 0; left: 0;
+  animation: markerPulse 2s ease-out infinite;
+}
+
+@keyframes markerPulse {
+  0% { transform: scale(1); opacity: 0.8; }
+  100% { transform: scale(2.5); opacity: 0; }
+}
+
+.marker-green .core { background: var(--neon-green); box-shadow: 0 0 8px var(--neon-green); }
+.marker-green .pulse { border: 2px solid var(--neon-green); }
+.marker-cyan .core { background: var(--neon-cyan); box-shadow: 0 0 8px var(--neon-cyan); }
+.marker-cyan .pulse { border: 2px solid var(--neon-cyan); }
+.marker-orange .core { background: var(--neon-orange); box-shadow: 0 0 8px var(--neon-orange); }
+.marker-orange .pulse { border: 2px solid var(--neon-orange); }
+.marker-red .core { background: #ff4444; box-shadow: 0 0 8px #ff4444; }
+.marker-red .pulse { border: 2px solid #ff4444; }
+
+/* Leaflet popup override */
+.leaflet-popup-content-wrapper {
+  background: var(--dark-card) !important;
+  border: 1px solid var(--glass-border) !important;
+  border-radius: 8px !important;
+  box-shadow: var(--glow-cyan) !important;
+  color: var(--text-primary) !important;
+}
+
+.leaflet-popup-tip { background: var(--dark-card) !important; }
+
+.popup-content { padding: 4px; }
+.popup-name {
+  font-family: var(--font-display);
+  font-size: 12px; color: var(--neon-cyan);
+  letter-spacing: 1px;
+}
+.popup-coord {
+  font-family: var(--font-mono);
+  font-size: 9px; color: var(--text-muted);
+  margin-top: 2px;
+}
+
+/* ═══════════════════════════════════════════════
+   STATUS TICKER
+═══════════════════════════════════════════════ */
+#ticker {
+  grid-area: ticker;
+  background: var(--dark-panel);
+  border-top: 1px solid var(--glass-border);
+  display: flex; align-items: center;
+  overflow: hidden;
+  position: relative;
+}
+
+#ticker::before {
+  content: 'SYS';
+  font-family: var(--font-display);
+  font-size: 8px; letter-spacing: 2px;
+  color: var(--dark-panel);
+  background: var(--neon-green);
+  padding: 0 8px; height: 100%;
+  display: flex; align-items: center;
+  flex-shrink: 0; z-index: 1;
+  min-width: 44px;
+  font-weight: 700;
+}
+
+.ticker-track {
+  display: flex; gap: 0;
+  animation: tickerScroll 40s linear infinite;
+  white-space: nowrap;
+}
+
+@keyframes tickerScroll {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+
+.ticker-item {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-muted);
+  padding: 0 20px;
+  letter-spacing: 1px;
+  display: flex; align-items: center; gap: 6px;
+}
+
+.ticker-item .ti-dot {
+  width: 4px; height: 4px; border-radius: 50%;
+  background: var(--neon-green);
+  flex-shrink: 0;
+}
+
+.ticker-item .ti-green { color: var(--neon-green); }
+.ticker-item .ti-cyan { color: var(--neon-cyan); }
+.ticker-item .ti-orange { color: var(--neon-orange); }
+
+/* ═══════════════════════════════════════════════
+   VR OVERLAY
+═══════════════════════════════════════════════ */
+#vrOverlay {
+  display: none;
+  position: fixed; inset: 0; z-index: 9998;
+  background: #000;
+}
+
+#vrOverlay.visible { display: block; }
+
+#vrScene {
+  width: 100%; height: 100%;
+}
+
+.vr-ui {
+  position: fixed; inset: 0; z-index: 9999;
+  pointer-events: none;
+  display: flex; flex-direction: column; justify-content: space-between;
+  padding: 20px;
+}
+
+.vr-header {
+  display: flex; justify-content: space-between; align-items: flex-start;
+}
+
+.vr-title {
+  background: rgba(0,0,0,0.6);
+  border: 1px solid var(--glass-border);
+  border-radius: 8px; padding: 10px 16px;
+  backdrop-filter: blur(10px);
+}
+
+.vr-title h2 {
+  font-family: var(--font-display);
+  font-size: 16px; color: var(--neon-cyan);
+  letter-spacing: 2px;
+}
+
+.vr-title p {
+  font-family: var(--font-mono);
+  font-size: 9px; color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.vr-close-btn {
+  pointer-events: all;
+  background: rgba(0,0,0,0.7);
+  border: 1px solid #ff4444;
+  border-radius: 8px; padding: 10px 16px;
+  color: #ff4444; cursor: pointer;
+  font-family: var(--font-display);
+  font-size: 10px; letter-spacing: 2px;
+  backdrop-filter: blur(10px);
+  transition: all 0.2s;
+}
+
+.vr-close-btn:hover {
+  background: rgba(255,68,68,0.2);
+  box-shadow: 0 0 15px rgba(255,68,68,0.4);
+}
+
+.vr-controls {
+  display: flex; gap: 10px; justify-content: center;
+  pointer-events: all;
+}
+
+.vr-ctrl {
+  background: rgba(0,0,0,0.6);
+  border: 1px solid var(--glass-border);
+  border-radius: 6px; padding: 8px 14px;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 10px; cursor: pointer;
+  backdrop-filter: blur(10px);
+  transition: all 0.15s;
+}
+
+.vr-ctrl:hover {
+  border-color: var(--neon-green);
+  color: var(--neon-green);
+}
+
+/* ═══════════════════════════════════════════════
+   ANIMATIONS
+═══════════════════════════════════════════════ */
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.fade-in { animation: fadeIn 0.3s ease forwards; }
+
+/* ═══════════════════════════════════════════════
+   RESPONSIVE
+═══════════════════════════════════════════════ */
+@media (max-width: 768px) {
+  #app {
+    grid-template-areas:
+      "header header"
+      "map map"
+      "sidebar sidebar"
+      "ticker ticker";
+    grid-template-rows: 56px 45vh auto 36px;
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+  }
+
+  body { overflow: auto; }
+  #sidebar { max-height: 50vh; overflow-y: auto; }
+  .header-center { display: none; }
+}
+
+@media (max-width: 480px) {
+  .header-right .time-display { display: none; }
+  .logo-text { font-size: 12px; letter-spacing: 2px; }
+}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <!-- HEADER -->
+  <header id="header">
+    <div class="header-left">
+      <div class="logo-icon">ET</div>
+      <div>
+        <span class="logo-text">ECOTWIN KZ</span>
+        <span class="logo-sub">DIGITAL TWIN PLATFORM v2.4.1</span>
+      </div>
+    </div>
+    <div class="header-center">
+      <div class="header-stat">
+        <span class="val" id="hdrSpecies">12</span>
+        <span class="lbl">SPECIES</span>
+      </div>
+      <div class="header-stat">
+        <span class="val" id="hdrTracked">847</span>
+        <span class="lbl">TRACKED</span>
+      </div>
+      <div class="header-stat">
+        <span class="val" id="hdrZones">34</span>
+        <span class="lbl">ZONES</span>
+      </div>
+      <div class="header-stat">
+        <span class="val" id="hdrAlerts">3</span>
+        <span class="lbl">ALERTS</span>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="status-dot"></div>
+      <span class="status-text">LIVE</span>
+      <div class="time-display" id="clock">--:--:--</div>
+    </div>
+  </header>
+
+  <!-- SIDEBAR -->
+  <aside id="sidebar">
+    <div class="search-container">
+      <span class="search-label">// SPECIES SEARCH</span>
+      <div class="search-wrapper">
+        <input type="text" id="searchInput" placeholder="Search species...">
+      </div>
+      <div id="searchResults"></div>
+    </div>
+
+    <div class="species-list-header">// MONITORED SPECIES — KZ TERRITORY</div>
+    <div id="speciesList"></div>
+
+    <!-- Info Panel -->
+    <div id="infoPanel">
+      <div class="info-header">
+        <div>
+          <div class="info-animal-name" id="infoPanelName">—</div>
+          <div class="info-animal-sci" id="infoPanelSci">—</div>
+        </div>
+        <button class="info-close" onclick="closeInfoPanel()">✕</button>
+      </div>
+      <div class="info-body">
+        <div class="stats-grid">
+          <div class="stat-box">
+            <div class="sval" id="statPop">—</div>
+            <div class="slbl">POPULATION</div>
+          </div>
+          <div class="stat-box">
+            <div class="sval" id="statHabitat">—</div>
+            <div class="slbl">HABITAT KM²</div>
+          </div>
+          <div class="stat-box">
+            <div class="sval" id="statTag">—</div>
+            <div class="slbl">GPS TAGS</div>
+          </div>
+          <div class="stat-box">
+            <div class="sval" id="statAlert">—</div>
+            <div class="slbl">THREAT LVL</div>
+          </div>
+        </div>
+
+        <div class="weather-section">
+          <div class="section-label">WEATHER TELEMETRY</div>
+          <div class="weather-grid" id="weatherGrid">
+            <div class="weather-item"><div class="wval" id="wTemp">—</div><div class="wlbl">TEMP °C</div></div>
+            <div class="weather-item"><div class="wval" id="wHumid">—</div><div class="wlbl">HUMID %</div></div>
+            <div class="weather-item"><div class="wval" id="wWind">—</div><div class="wlbl">WIND km/h</div></div>
+          </div>
+        </div>
+
+        <div class="chart-section">
+          <div class="section-label">POPULATION TREND</div>
+          <div class="chart-wrapper">
+            <canvas id="popChart"></canvas>
+          </div>
+        </div>
+
+        <button class="vr-btn" id="vrBtn" onclick="openVR()">
+          <span>◈</span> LAUNCH VR TOUR
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MAP -->
+  <div id="mapContainer">
+    <div class="map-corner tl"></div>
+    <div class="map-corner tr"></div>
+    <div class="map-corner bl"></div>
+    <div class="map-corner br"></div>
+    <div id="map"></div>
+    <div class="map-hud">
+      <button class="hud-btn"><span class="dot"></span> SATELLITE</button>
+      <button class="hud-btn" id="btnAllSpecies" onclick="showAllMarkers()">ALL SPECIES</button>
+      <button class="hud-btn" id="btnCritical" onclick="filterCritical()">CRITICAL ONLY</button>
+    </div>
+    <div class="coords-hud" id="coordsHud">LAT: 48.0000 | LNG: 68.0000</div>
+  </div>
+
+  <!-- TICKER -->
+  <div id="ticker">
+    <div class="ticker-track" id="tickerTrack"></div>
+  </div>
+</div>
+
+<!-- VR OVERLAY -->
+<div id="vrOverlay">
+  <div class="vr-ui">
+    <div class="vr-header">
+      <div class="vr-title">
+        <h2 id="vrTitleName">SNOW LEOPARD — VR TOUR</h2>
+        <p>IMMERSIVE HABITAT EXPERIENCE // ALTAI MOUNTAINS, KZ</p>
+      </div>
+      <button class="vr-close-btn" onclick="closeVR()">✕ EXIT VR</button>
+    </div>
+    <div class="vr-controls">
+      <button class="vr-ctrl" onclick="rotateModel(-1)">◄ ROTATE</button>
+      <button class="vr-ctrl" id="vrSoundBtn" onclick="toggleVRSound()">♪ AUDIO ON</button>
+      <button class="vr-ctrl" onclick="rotateModel(1)">ROTATE ►</button>
+    </div>
+  </div>
+  <a-scene id="vrScene" embedded vr-mode-ui="enabled: true" renderer="colorManagement: true">
+    <!-- Sky: 360 panorama placeholder -->
+    <a-sky id="vrSky" src="https://picsum.photos/seed/mountain/2048/1024" rotation="0 -90 0"></a-sky>
+
+    <!-- Lighting -->
+    <a-light type="ambient" intensity="0.5" color="#88ccff"></a-light>
+    <a-light type="directional" position="1 3 2" intensity="1.2" color="#ffffff"></a-light>
+    <a-light type="point" position="0 2 0" intensity="0.8" color="#00e5ff"></a-light>
+
+    <!-- Ground plane -->
+    <a-plane position="0 -1.2 0" rotation="-90 0 0" width="30" height="30"
+             material="color:#051020;metalness:0.5;roughness:0.8;opacity:0.9"></a-plane>
+
+    <!-- Grid on ground -->
+    <a-entity position="0 -1.19 0" rotation="-90 0 0"
+              geometry="primitive: plane; width: 30; height: 30"
+              material="color:#00e5ff;opacity:0.05;wireframe:true;wireframe-linewidth:1"></a-entity>
+
+    <!-- 3D Animal model placeholder (GLB) -->
+    <a-entity id="vrAnimalModel"
+      geometry="primitive: box; width: 0.8; height: 0.5; depth: 1.2"
+      material="color:#00ff88;metalness:0.7;roughness:0.3;emissive:#003311;emissiveIntensity:0.3"
+      position="0 -0.5 -3"
+      animation="property: rotation; to: 0 360 0; loop: true; dur: 12000; easing: linear">
+    </a-entity>
+
+    <!-- Floating label -->
+    <a-text id="vrAnimalLabel"
+      value="SNOW LEOPARD\nPanthera uncia"
+      align="center"
+      color="#00e5ff"
+      width="3"
+      position="0 1.2 -3"
+      animation="property: position; to: 0 1.4 -3; dir: alternate; loop: true; dur: 3000; easing: easeInOutSine">
+    </a-text>
+
+    <!-- Particle atmosphere -->
+    <a-sphere position="-4 1 -5" radius="0.2" material="color:#00e5ff;opacity:0.3;emissive:#00e5ff;emissiveIntensity:0.5"
+      animation="property: position; to: -4 3 -5; dir: alternate; loop: true; dur: 4000"></a-sphere>
+    <a-sphere position="4 0.5 -4" radius="0.15" material="color:#00ff88;opacity:0.3;emissive:#00ff88;emissiveIntensity:0.5"
+      animation="property: position; to: 4 2.5 -4; dir: alternate; loop: true; dur: 5000"></a-sphere>
+    <a-sphere position="0 0.3 -6" radius="0.1" material="color:#bf00ff;opacity:0.3;emissive:#bf00ff;emissiveIntensity:0.5"
+      animation="property: position; to: 0 2 -6; dir: alternate; loop: true; dur: 3500"></a-sphere>
+
+    <!-- HUD Ring -->
+    <a-ring radius-inner="1.5" radius-outer="1.55" segments-theta="64"
+      position="0 -0.5 -3"
+      rotation="-30 0 0"
+      material="color:#00e5ff;opacity:0.4;emissive:#00e5ff;emissiveIntensity:0.5"
+      animation="property: rotation; to: -30 360 0; loop: true; dur: 8000; easing: linear">
+    </a-ring>
+
+    <!-- Camera rig -->
+    <a-entity id="cameraRig" position="0 0 0">
+      <a-camera position="0 1.6 0" look-controls wasd-controls></a-camera>
+    </a-entity>
+
+    <!-- Sound entity (spatial audio) -->
+    <a-entity id="vrSound" position="0 0 -3"
+      sound="src: url(https://www.soundjay.com/nature/sounds/wind-1.mp3); autoplay: false; loop: true; volume: 0.5">
+    </a-entity>
+  </a-scene>
+</div>
+
+<script>
+/* ═══════════════════════════════════════════════
+   ANIMAL DATA
+═══════════════════════════════════════════════ */
+const animals = [
+  {
+    id: 'snow-leopard',
+    name: 'Snow Leopard',
+    sci: 'Panthera uncia',
+    emoji: '🐆',
+    status: 'VU',
+    statusLabel: 'VULNERABLE',
+    lat: 49.83, lng: 82.62,
+    population: 120,
+    habitat: 4800,
+    gpsTags: 18,
+    threatLevel: 'HIGH',
+    color: 'cyan',
+    region: 'Altai Mountains',
+    popTrend: [145, 138, 130, 125, 122, 120, 118, 120],
+    glbModel: null,
+    panorama: 'https://picsum.photos/seed/altai/2048/1024',
+    description: 'Critically monitored in East Kazakhstan highlands.'
+  },
+  {
+    id: 'saiga-antelope',
+    name: 'Saiga Antelope',
+    sci: 'Saiga tatarica',
+    emoji: '🦌',
+    status: 'CR',
+    statusLabel: 'CRITICAL',
+    lat: 50.28, lng: 57.10,
+    population: 980,
+    habitat: 12400,
+    gpsTags: 67,
+    threatLevel: 'CRITICAL',
+    color: 'red',
+    region: 'Betpak-Dala Steppe',
+    popTrend: [8200, 4100, 1800, 840, 620, 780, 900, 980],
+    glbModel: null,
+    panorama: 'https://picsum.photos/seed/steppe/2048/1024',
+    description: 'Dramatic population collapse — partial recovery underway.'
+  },
+  {
+    id: 'siberian-crane',
+    name: 'Siberian Crane',
+    sci: 'Grus leucogeranus',
+    emoji: '🕊️',
+    status: 'CR',
+    statusLabel: 'CRITICAL',
+    lat: 53.20, lng: 63.60,
+    population: 34,
+    habitat: 890,
+    gpsTags: 8,
+    threatLevel: 'CRITICAL',
+    color: 'red',
+    region: 'Naurzum Reserve',
+    popTrend: [88, 72, 60, 48, 40, 36, 34, 34],
+    glbModel: null,
+    panorama: 'https://picsum.photos/seed/wetland/2048/1024',
+    description: 'Migratory stop in North Kazakhstan wetlands.'
+  },
+  {
+    id: 'tian-shan-brown-bear',
+    name: 'Tian Shan Brown Bear',
+    sci: 'Ursus arctos isabellinus',
+    emoji: '🐻',
+    status: 'EN',
+    statusLabel: 'ENDANGERED',
+    lat: 43.20, lng: 76.80,
+    population: 220,
+    habitat: 6200,
+    gpsTags: 24,
+    threatLevel: 'HIGH',
+    color: 'orange',
+    region: 'Tian Shan Range',
+    popTrend: [280, 265, 248, 235, 226, 220, 218, 220],
+    glbModel: null,
+    panorama: 'https://picsum.photos/seed/tianshan/2048/1024',
+    description: 'Isolated subpopulation in South Kazakhstan alpine zones.'
+  },
+  {
+    id: 'caspian-seal',
+    name: 'Caspian Seal',
+    sci: 'Pusa caspica',
+    emoji: '🦭',
+    status: 'VU',
+    statusLabel: 'VULNERABLE',
+    lat: 44.50, lng: 50.20,
+    population: 68000,
+    habitat: 18000,
+    gpsTags: 110,
+    threatLevel: 'MEDIUM',
+    color: 'cyan',
+    region: 'Caspian Sea',
+    popTrend: [100000, 90000, 80000, 74000, 70000, 68500, 68000, 68000],
+    glbModel: null,
+    panorama: 'https://picsum.photos/seed/caspian/2048/1024',
+    description: 'World\'s only landlocked seal. Monitored via satellite tags.'
+  },
+  {
+    id: 'steppe-eagle',
+    name: 'Steppe Eagle',
+    sci: 'Aquila nipalensis',
+    emoji: '🦅',
+    status: 'EN',
+    statusLabel: 'ENDANGERED',
+    lat: 48.60, lng: 71.40,
+    population: 1200,
+    habitat: 9800,
+    gpsTags: 45,
+    threatLevel: 'HIGH',
+    color: 'orange',
+    region: 'Central Kazakhstan',
+    popTrend: [3200, 2800, 2200, 1800, 1500, 1300, 1200, 1200],
+    glbModel: null,
+    panorama: 'https://picsum.photos/seed/eagle/2048/1024',
+    description: 'Nest counts show 60% decline over two decades.'
+  },
+  {
+    id: 'argali-sheep',
+    name: 'Argali Wild Sheep',
+    sci: 'Ovis ammon',
+    emoji: '🐏',
+    status: 'VU',
+    statusLabel: 'VULNERABLE',
+    lat: 46.90, lng: 83.10,
+    population: 1800,
+    habitat: 7200,
+    gpsTags: 38,
+    threatLevel: 'MEDIUM',
+    color: 'cyan',
+    region: 'Eastern Altai',
+    popTrend: [2400, 2200, 2000, 1900, 1850, 1820, 1800, 1800],
+    glbModel: null,
+    panorama: 'https://picsum.photos/seed/argali/2048/1024',
+    description: 'World\'s largest wild sheep. Poaching threat reduced.'
+  },
+  {
+    id: 'przewalski-horse',
+    name: "Przewalski's Horse",
+    sci: 'Equus ferus przewalskii',
+    emoji: '🐴',
+    status: 'EN',
+    statusLabel: 'ENDANGERED',
+    lat: 48.30, lng: 60.50,
+    population: 340,
+    habitat: 3100,
+    gpsTags: 52,
+    threatLevel: 'HIGH',
+    color: 'orange',
+    region: 'Altyn Dala Reserve',
+    popTrend: [0, 0, 12, 45, 120, 210, 300, 340],
+    glbModel: null,
+    panorama: 'https://picsum.photos/seed/horse/2048/1024',
+    description: 'Reintroduction program success. Population growing.'
+  }
+];
+
+/* ═══════════════════════════════════════════════
+   STATE
+═══════════════════════════════════════════════ */
+let activeAnimal = null;
+let popChart = null;
+let markers = {};
+let vrSoundOn = false;
+let currentModelRotation = 0;
+
+/* ═══════════════════════════════════════════════
+   MAP INIT
+═══════════════════════════════════════════════ */
+const map = L.map('map', {
+  center: [48.0, 67.0],
+  zoom: 5,
+  zoomControl: false,
+  attributionControl: false
+});
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 18
+}).addTo(map);
+
+L.control.zoom({ position: 'bottomleft' }).addTo(map);
+
+// Update coords HUD on mouse move
+map.on('mousemove', (e) => {
+  document.getElementById('coordsHud').textContent =
+    `LAT: ${e.latlng.lat.toFixed(4)} | LNG: ${e.latlng.lng.toFixed(4)}`;
+});
+
+/* ═══════════════════════════════════════════════
+   CUSTOM MARKERS
+═══════════════════════════════════════════════ */
+function createMarkerIcon(color) {
+  return L.divIcon({
+    className: '',
+    html: `<div class="neon-marker marker-${color}">
+             <div class="pulse"></div>
+             <div class="core"></div>
+           </div>`,
+    iconSize: [20, 20],
+    iconAnchor: [10, 10],
+    popupAnchor: [0, -14]
+  });
+}
+
+function initMarkers() {
+  animals.forEach(a => {
+    const marker = L.marker([a.lat, a.lng], { icon: createMarkerIcon(a.color) })
+      .addTo(map)
+      .bindPopup(`
+        <div class="popup-content">
+          <div class="popup-name">${a.emoji} ${a.name.toUpperCase()}</div>
+          <div class="popup-coord">LAT ${a.lat.toFixed(2)} | LNG ${a.lng.toFixed(2)}</div>
+        </div>
+      `);
+    marker.on('click', () => selectAnimal(a));
+    markers[a.id] = marker;
+  });
+}
+
+/* ═══════════════════════════════════════════════
+   SPECIES LIST RENDER
+═══════════════════════════════════════════════ */
+function renderSpeciesList(list) {
+  const container = document.getElementById('speciesList');
+  container.innerHTML = '';
+  list.forEach(a => {
+    const statusClass = { CR: 'status-cr', EN: 'status-en', VU: 'status-vu', LC: 'status-lc' }[a.status];
+    const div = document.createElement('div');
+    div.className = `species-item${activeAnimal?.id === a.id ? ' active' : ''}`;
+    div.id = `species-item-${a.id}`;
+    div.innerHTML = `
+      <div class="species-icon">${a.emoji}</div>
+      <div class="species-meta">
+        <div class="species-name">${a.name}</div>
+        <div class="species-sci">${a.sci}</div>
+      </div>
+      <div class="species-status ${statusClass}">${a.status}</div>
+    `;
+    div.addEventListener('click', () => selectAnimal(a));
+    container.appendChild(div);
+  });
+}
+
+/* ═══════════════════════════════════════════════
+   SELECT ANIMAL
+═══════════════════════════════════════════════ */
+function selectAnimal(animal) {
+  activeAnimal = animal;
+
+  // Update active marker highlight
+  document.querySelectorAll('.species-item').forEach(el => el.classList.remove('active'));
+  const item = document.getElementById(`species-item-${animal.id}`);
+  if (item) item.classList.add('active');
+
+  // Fly to marker
+  map.flyTo([animal.lat, animal.lng], 7, { duration: 1.4, easeLinearity: 0.4 });
+  markers[animal.id].openPopup();
+
+  // Update info panel
+  document.getElementById('infoPanelName').textContent = animal.name.toUpperCase();
+  document.getElementById('infoPanelSci').textContent = animal.sci;
+  document.getElementById('statPop').textContent = animal.population.toLocaleString();
+  document.getElementById('statHabitat').textContent = (animal.habitat / 1000).toFixed(1) + 'K';
+  document.getElementById('statTag').textContent = animal.gpsTags;
+  document.getElementById('statAlert').textContent = animal.threatLevel;
+
+  const panel = document.getElementById('infoPanel');
+  panel.classList.add('visible', 'fade-in');
+
+  // Fetch weather
+  fetchWeather(animal.lat, animal.lng);
+
+  // Render chart
+  renderPopChart(animal);
+
+  // VR btn label
+  document.getElementById('vrTitleName').textContent = `${animal.name.toUpperCase()} — VR TOUR`;
+}
+
+function closeInfoPanel() {
+  document.getElementById('infoPanel').classList.remove('visible');
+  activeAnimal = null;
+  document.querySelectorAll('.species-item').forEach(el => el.classList.remove('active'));
+}
+
+/* ═══════════════════════════════════════════════
+   WEATHER (MOCK + REAL OPTION)
+═══════════════════════════════════════════════ */
+async function fetchWeather(lat, lng) {
+  // Real API endpoint (Open-Meteo, free, no key required)
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current_weather=true&hourly=relativehumidity_2m&wind_speed_unit=kmh`;
+
+  document.getElementById('wTemp').textContent = '···';
+  document.getElementById('wHumid').textContent = '···';
+  document.getElementById('wWind').textContent = '···';
+
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('API fail');
+    const data = await res.json();
+    const cw = data.current_weather;
+    const humidity = data.hourly?.relativehumidity_2m?.[new Date().getHours()] ?? Math.floor(Math.random() * 40 + 30);
+
+    document.getElementById('wTemp').textContent = cw.temperature.toFixed(1);
+    document.getElementById('wHumid').textContent = humidity;
+    document.getElementById('wWind').textContent = cw.windspeed.toFixed(0);
+  } catch {
+    // Fallback mock
+    document.getElementById('wTemp').textContent = (Math.random() * 30 - 5).toFixed(1);
+    document.getElementById('wHumid').textContent = Math.floor(Math.random() * 40 + 30);
+    document.getElementById('wWind').textContent = Math.floor(Math.random() * 30 + 5);
+  }
+}
+
+/* ═══════════════════════════════════════════════
+   POPULATION CHART
+═══════════════════════════════════════════════ */
+function renderPopChart(animal) {
+  const ctx = document.getElementById('popChart').getContext('2d');
+  const years = ['2017', '2018', '2019', '2020', '2021', '2022', '2023', '2024'];
+
+  if (popChart) popChart.destroy();
+
+  popChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: years,
+      datasets: [{
+        label: 'Population',
+        data: animal.popTrend,
+        borderColor: '#00e5ff',
+        backgroundColor: 'rgba(0,229,255,0.08)',
+        borderWidth: 1.5,
+        pointBackgroundColor: '#00ff88',
+        pointBorderColor: '#00ff88',
+        pointRadius: 2,
+        pointHoverRadius: 4,
+        fill: true,
+        tension: 0.4
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: {
+          grid: { color: 'rgba(10,37,64,0.8)', lineWidth: 1 },
+          ticks: { color: '#3a6480', font: { family: 'Share Tech Mono', size: 8 } }
+        },
+        y: {
+          grid: { color: 'rgba(10,37,64,0.8)', lineWidth: 1 },
+          ticks: { color: '#3a6480', font: { family: 'Share Tech Mono', size: 8 }, maxTicksLimit: 4 }
+        }
+      },
+      animation: { duration: 600 }
+    }
+  });
+}
+
+/* ═══════════════════════════════════════════════
+   VR TOUR
+═══════════════════════════════════════════════ */
+function openVR() {
+  if (!activeAnimal) return;
+  const overlay = document.getElementById('vrOverlay');
+  overlay.classList.add('visible');
+
+  // Update sky panorama
+  document.getElementById('vrSky').setAttribute('src', activeAnimal.panorama);
+
+  // Update label
+  document.getElementById('vrAnimalLabel').setAttribute('value',
+    `${activeAnimal.name}\n${activeAnimal.sci}`
+  );
+
+  // Update model color based on animal
+  const colors = { red: '#ff4444', orange: '#ff6600', cyan: '#00e5ff', green: '#00ff88' };
+  const col = colors[activeAnimal.color] || '#00ff88';
+  document.getElementById('vrAnimalModel').setAttribute('material',
+    `color:${col};metalness:0.7;roughness:0.3;emissive:${col};emissiveIntensity:0.2`
+  );
+
+  document.getElementById('vrTitleName').textContent =
+    `${activeAnimal.emoji} ${activeAnimal.name.toUpperCase()} — VR HABITAT TOUR`;
+}
+
+function closeVR() {
+  document.getElementById('vrOverlay').classList.remove('visible');
+  vrSoundOn = false;
+  document.getElementById('vrSoundBtn').textContent = '♪ AUDIO OFF';
+  try {
+    document.getElementById('vrSound').components.sound?.pauseSound?.();
+  } catch(e) {}
+}
+
+function toggleVRSound() {
+  vrSoundOn = !vrSoundOn;
+  document.getElementById('vrSoundBtn').textContent = vrSoundOn ? '♪ AUDIO ON' : '♪ AUDIO OFF';
+  const soundEl = document.getElementById('vrSound');
+  try {
+    if (vrSoundOn) soundEl.components.sound?.playSound?.();
+    else soundEl.components.sound?.pauseSound?.();
+  } catch(e) {}
+}
+
+function rotateModel(dir) {
+  currentModelRotation += dir * 45;
+  document.getElementById('cameraRig').setAttribute('rotation',
+    `0 ${currentModelRotation} 0`);
+}
+
+/* ═══════════════════════════════════════════════
+   SEARCH
+═══════════════════════════════════════════════ */
+document.getElementById('searchInput').addEventListener('input', function() {
+  const q = this.value.toLowerCase();
+  const resultsDiv = document.getElementById('searchResults');
+
+  if (!q) { resultsDiv.innerHTML = ''; return; }
+
+  const matches = animals.filter(a =>
+    a.name.toLowerCase().includes(q) ||
+    a.sci.toLowerCase().includes(q) ||
+    a.region.toLowerCase().includes(q)
+  );
+
+  resultsDiv.innerHTML = matches.map(a =>
+    `<div class="search-result-item" onclick="searchSelect('${a.id}')">
+       ${a.emoji} ${a.name} <span style="color:var(--text-muted)">— ${a.region}</span>
+     </div>`
+  ).join('');
+});
+
+function searchSelect(id) {
+  const animal = animals.find(a => a.id === id);
+  if (!animal) return;
+  document.getElementById('searchInput').value = '';
+  document.getElementById('searchResults').innerHTML = '';
+  selectAnimal(animal);
+  renderSpeciesList(animals);
+}
+
+/* ═══════════════════════════════════════════════
+   FILTER BUTTONS
+═══════════════════════════════════════════════ */
+function showAllMarkers() {
+  animals.forEach(a => {
+    if (!map.hasLayer(markers[a.id])) markers[a.id].addTo(map);
+  });
+  renderSpeciesList(animals);
+  map.flyTo([48.0, 67.0], 5, { duration: 1.2 });
+}
+
+function filterCritical() {
+  const critical = animals.filter(a => a.status === 'CR');
+  animals.forEach(a => {
+    if (a.status !== 'CR') map.removeLayer(markers[a.id]);
+    else if (!map.hasLayer(markers[a.id])) markers[a.id].addTo(map);
+  });
+  renderSpeciesList(critical);
+}
+
+/* ═══════════════════════════════════════════════
+   STATUS TICKER
+═══════════════════════════════════════════════ */
+const tickerMessages = [
+  { text: 'Satellite link: Active', cls: 'ti-green' },
+  { text: 'Data sync: 100%', cls: 'ti-green' },
+  { text: 'GPS Collar Network: 362 active tags', cls: 'ti-cyan' },
+  { text: 'Alert: Saiga migration detected — Zone 7B', cls: 'ti-orange' },
+  { text: 'Weather station KZ-004: Operational', cls: 'ti-green' },
+  { text: 'AI Pattern Analysis: Running', cls: 'ti-cyan' },
+  { text: 'Poaching alert suppressed — Sector 12', cls: 'ti-green' },
+  { text: 'Snow Leopard collar 0x4F: Last ping 2h ago', cls: 'ti-orange' },
+  { text: 'Betpak-Dala Station: Wind 42km/h NW', cls: 'ti-cyan' },
+  { text: 'EcoTwin Neural Engine v4.1: Nominal', cls: 'ti-green' },
+  { text: 'Blockchain record audit: Verified', cls: 'ti-green' },
+  { text: 'Population models updated: 03:14 UTC', cls: 'ti-cyan' },
+  { text: 'Drone sweep Zone 3A: Complete', cls: 'ti-green' },
+  { text: 'Critical species: 2 in monitoring queue', cls: 'ti-orange' },
+  { text: 'Altai sector cam feed: Streaming', cls: 'ti-green' },
+];
+
+function buildTicker() {
+  const track = document.getElementById('tickerTrack');
+  // Duplicate for seamless loop
+  const allMsgs = [...tickerMessages, ...tickerMessages];
+  track.innerHTML = allMsgs.map(m =>
+    `<span class="ticker-item"><span class="ti-dot"></span><span class="${m.cls}">${m.text}</span></span>`
+  ).join('');
+}
+
+/* ═══════════════════════════════════════════════
+   CLOCK
+═══════════════════════════════════════════════ */
+function updateClock() {
+  const now = new Date();
+  const t = [now.getUTCHours(), now.getUTCMinutes(), now.getUTCSeconds()]
+    .map(n => String(n).padStart(2, '0')).join(':');
+  document.getElementById('clock').textContent = t + ' UTC';
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+/* ═══════════════════════════════════════════════
+   HEADER STATS ANIMATION
+═══════════════════════════════════════════════ */
+function animateCounter(el, target) {
+  let current = 0;
+  const step = Math.ceil(target / 40);
+  const interval = setInterval(() => {
+    current = Math.min(current + step, target);
+    el.textContent = current.toLocaleString();
+    if (current >= target) clearInterval(interval);
+  }, 30);
+}
+
+/* ═══════════════════════════════════════════════
+   INIT
+═══════════════════════════════════════════════ */
+function init() {
+  initMarkers();
+  renderSpeciesList(animals);
+  buildTicker();
+
+  // Animate header counters
+  setTimeout(() => {
+    animateCounter(document.getElementById('hdrSpecies'), animals.length);
+    animateCounter(document.getElementById('hdrTracked'), animals.reduce((s, a) => s + a.gpsTags, 0));
+    animateCounter(document.getElementById('hdrZones'), 34);
+    animateCounter(document.getElementById('hdrAlerts'), animals.filter(a => a.status === 'CR').length);
+  }, 400);
+}
+
+init();
+</script>
+</body>
+</html>
